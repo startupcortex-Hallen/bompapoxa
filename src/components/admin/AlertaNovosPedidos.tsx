@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { moedaBRL } from "@/lib/format";
+import { linkWhatsAppPedidos } from "@/lib/order-whatsapp";
 import {
   lerSomNotificacao,
   ouvirSomNotificacao,
@@ -9,10 +10,11 @@ import {
   prepararAudioNotificacoes,
   tocarSomNotificacao,
 } from "@/lib/notifications";
-import { adminPedidosQuery } from "@/lib/queries";
+import { adminPedidosQuery, layoutPublicoQuery } from "@/lib/queries";
 
 export function AlertaNovosPedidos() {
   const { data: pedidos } = useQuery(adminPedidosQuery);
+  const { data: layout } = useQuery(layoutPublicoQuery);
   const [somAtivo, setSomAtivo] = useState(() => lerSomNotificacao());
   const notificados = useRef<Set<string> | null>(null);
 
@@ -42,6 +44,14 @@ export function AlertaNovosPedidos() {
 
     if (somAtivo) tocarSomNotificacao();
 
+    const linkWhats = linkWhatsAppPedidos(novos, layout?.configuracoes.whatsapp);
+    const acao = linkWhats
+      ? {
+          label: "Avisar no WhatsApp",
+          onClick: () => window.open(linkWhats, "_blank", "noopener,noreferrer"),
+        }
+      : undefined;
+
     const total = novos.reduce((soma, pedido) => soma + pedido.total, 0);
     const primeiro = novos[0];
     if (novos.length === 1) {
@@ -50,14 +60,16 @@ export function AlertaNovosPedidos() {
       toast.success(`Novo pedido #${primeiro.numero}`, {
         description: `${primeiro.cliente_nome} • ${moedaBRL(total)} • ${pagamento}`,
         duration: 8000,
+        action: acao,
       });
       return;
     }
     toast.success(`${novos.length} novos pedidos`, {
       description: `${moedaBRL(total)} no total • ${novos.map((pedido) => `#${pedido.numero}`).join(", ")}`,
       duration: 8000,
+      action: acao,
     });
-  }, [pedidos, somAtivo]);
+  }, [pedidos, somAtivo, layout?.configuracoes.whatsapp]);
 
   return null;
 }

@@ -93,6 +93,7 @@ enviada, o sistema usa um fallback tipográfico com o nome BOM PA POXA.
 - CRUD de categorias, produtos, adicionais, combos, banners e cupons.
 - Gestão de pedidos com atualização de status, confirmação de pagamento, histórico e exclusão administrativa.
 - Alerta sonoro e visual de novos pedidos no painel, inclusive quando o pagamento online é confirmado, com botão para ativar/desativar o som e contador de pedidos novos no menu.
+- Botão **Avisar no WhatsApp** no alerta de novo pedido e no detalhe do pedido, abrindo o WhatsApp da empresa com a mensagem pronta (pedido, pagamento, itens, endereço e total).
 - Moderação de avaliações.
 - Configurações de identidade, contato, endereço, entrega, retirada, taxas, pagamentos, status da loja, cores, tipografia e horários.
 - Upload de imagens para o Supabase Storage com compressão local em WebP.
@@ -284,7 +285,7 @@ o `index.html` e as URLs absolutas do README.
 
 - `npm run typecheck`
 - `npm run lint`
-- `npm test` — 57 testes unitários (inclui detecção de característica GATT, formatação de cupom, geocodificação do CEP e alerta de novos pedidos)
+- `npm test` — 62 testes unitários (inclui detecção de característica GATT, formatação de cupom, geocodificação do CEP, alerta de novos pedidos e mensagem de WhatsApp)
 - `npm run test:integrations` — 11 testes de núcleo InfinitePay e formatação ESC/POS
 - `npm run test:agent` — 5 testes de formatação do agente de impressão
 - `npm run test:sql` — migrations executadas em PostgreSQL via PGlite com stubs de `auth` e `storage`, incluindo pedido completo, cupom, itens, histórico, promoção de administrador, RPC de combos, transição do gateway de pagamento e políticas RLS.

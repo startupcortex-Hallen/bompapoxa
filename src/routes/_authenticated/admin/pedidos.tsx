@@ -9,6 +9,7 @@ import {
   CircleDollarSign,
   Clock,
   MapPin,
+  MessageCircle,
   Printer,
   RefreshCw,
   Search,
@@ -24,7 +25,12 @@ import { Button } from "@/components/ui/button";
 import { Checkbox, Switch } from "@/components/ui/form";
 import { Modal } from "@/components/ui/modal";
 import { adminConfiguracoesQuery, adminPedidosQuery, chaves } from "@/lib/queries";
-import { atualizarPagamentoPedido, atualizarStatusPedido, enfileirarReimpressao, excluirPedido } from "@/lib/api";
+import {
+  atualizarPagamentoPedido,
+  atualizarStatusPedido,
+  enfileirarReimpressao,
+  excluirPedido,
+} from "@/lib/api";
 import { sincronizarPagamentoOnline } from "@/lib/online-payments";
 import { montarPayloadImpressao } from "@/lib/thermal/order-payload";
 import {
@@ -40,7 +46,14 @@ import {
   pagamentoStatusCor,
 } from "@/lib/payment-status";
 import { dataHoraBR, horaBR, moedaBRL, tempoRelativo } from "@/lib/format";
-import { FORMA_PAGAMENTO_LABEL, MODALIDADE_LABEL, STATUS_DESCRICAO, STATUS_LABEL, proximosStatus } from "@/lib/order-status";
+import { linkWhatsAppPedido } from "@/lib/order-whatsapp";
+import {
+  FORMA_PAGAMENTO_LABEL,
+  MODALIDADE_LABEL,
+  STATUS_DESCRICAO,
+  STATUS_LABEL,
+  proximosStatus,
+} from "@/lib/order-status";
 import { useTitulo } from "@/lib/page-title";
 import type { Pedido, StatusPedido } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -66,6 +79,7 @@ function PedidosPage() {
   const qc = useQueryClient();
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery(adminPedidosQuery);
   const config = useQuery(adminConfiguracoesQuery);
+  const whatsapp = config.data?.configuracoes.whatsapp;
   const [filtro, setFiltro] = useState<Filtro>("andamento");
   const [busca, setBusca] = useState("");
   const [apenasPendentes, setApenasPendentes] = useState(false);
@@ -95,7 +109,9 @@ function PedidosPage() {
     }
     const novo = atualizarConfigImpressora({ autoPrint: ativo });
     setImpressora(novo);
-    toast.success(ativo ? "Impressão automática de novos pedidos ativada." : "Impressão automática desativada.");
+    toast.success(
+      ativo ? "Impressão automática de novos pedidos ativada." : "Impressão automática desativada.",
+    );
   };
 
   const invalidar = async () => {
@@ -111,20 +127,30 @@ function PedidosPage() {
   const lista = useMemo(() => {
     const termo = busca.trim().toLowerCase();
     return (data ?? []).filter((pedido) => {
-      if (filtro === "andamento" && !["novo", "em_preparo", "pronto", "saiu_entrega"].includes(pedido.status)) return false;
+      if (
+        filtro === "andamento" &&
+        !["novo", "em_preparo", "pronto", "saiu_entrega"].includes(pedido.status)
+      )
+        return false;
       if (filtro === "novos" && pedido.status !== "novo") return false;
-      if (filtro === "finalizados" && !["entregue", "retirado"].includes(pedido.status)) return false;
+      if (filtro === "finalizados" && !["entregue", "retirado"].includes(pedido.status))
+        return false;
       if (filtro === "cancelados" && pedido.status !== "cancelado") return false;
       if (apenasPendentes && pedido.status_pagamento !== "pendente") return false;
       if (!termo) return true;
-      return [String(pedido.numero), pedido.cliente_nome, pedido.cliente_telefone].join(" ").toLowerCase().includes(termo);
+      return [String(pedido.numero), pedido.cliente_nome, pedido.cliente_telefone]
+        .join(" ")
+        .toLowerCase()
+        .includes(termo);
     });
   }, [data, filtro, busca, apenasPendentes]);
 
   const contagem = useMemo(() => {
     const todos = data ?? [];
     return {
-      andamento: todos.filter((p) => ["novo", "em_preparo", "pronto", "saiu_entrega"].includes(p.status)).length,
+      andamento: todos.filter((p) =>
+        ["novo", "em_preparo", "pronto", "saiu_entrega"].includes(p.status),
+      ).length,
       novos: todos.filter((p) => p.status === "novo").length,
       finalizados: todos.filter((p) => ["entregue", "retirado"].includes(p.status)).length,
       cancelados: todos.filter((p) => p.status === "cancelado").length,
@@ -132,7 +158,10 @@ function PedidosPage() {
     };
   }, [data]);
 
-  const selecionado = useMemo(() => (data ?? []).find((pedido) => pedido.id === selecionadoId) ?? null, [data, selecionadoId]);
+  const selecionado = useMemo(
+    () => (data ?? []).find((pedido) => pedido.id === selecionadoId) ?? null,
+    [data, selecionadoId],
+  );
 
   const mudarStatus = async (pedido: Pedido, status: StatusPedido) => {
     if (status === "cancelado" && !window.confirm(`Cancelar o pedido #${pedido.numero}?`)) return;
@@ -159,8 +188,13 @@ function PedidosPage() {
       return;
     }
     try {
-      await atualizarPagamentoPedido(pedido.id, pedido.status_pagamento === "pago" ? "pendente" : "pago");
-      toast.success(pedido.status_pagamento === "pago" ? "Pagamento reaberto." : "Pagamento confirmado.");
+      await atualizarPagamentoPedido(
+        pedido.id,
+        pedido.status_pagamento === "pago" ? "pendente" : "pago",
+      );
+      toast.success(
+        pedido.status_pagamento === "pago" ? "Pagamento reaberto." : "Pagamento confirmado.",
+      );
       await invalidar();
     } catch (erro) {
       toast.error(erro instanceof Error ? erro.message : "Não foi possível atualizar o pagamento.");
@@ -183,16 +217,27 @@ function PedidosPage() {
       } else if (resposta.mensagem) {
         toast.info(resposta.mensagem);
       } else {
-        toast.info(`Pedido #${pedido.numero}: pagamento ${PAGAMENTO_STATUS_LABEL[resposta.status].toLowerCase()}.`);
+        toast.info(
+          `Pedido #${pedido.numero}: pagamento ${PAGAMENTO_STATUS_LABEL[resposta.status].toLowerCase()}.`,
+        );
       }
       await invalidar();
     } catch (erro) {
-      toast.error(erro instanceof Error ? erro.message : "Não foi possível consultar o pagamento na InfinitePay.");
+      toast.error(
+        erro instanceof Error
+          ? erro.message
+          : "Não foi possível consultar o pagamento na InfinitePay.",
+      );
     }
   };
 
   const excluir = async (pedido: Pedido) => {
-    if (!window.confirm(`Excluir definitivamente o pedido #${pedido.numero}? Os itens e o histórico também serão removidos.`)) return;
+    if (
+      !window.confirm(
+        `Excluir definitivamente o pedido #${pedido.numero}? Os itens e o histórico também serão removidos.`,
+      )
+    )
+      return;
     try {
       await excluirPedido(pedido.id);
       toast.success("Pedido excluído.");
@@ -209,14 +254,18 @@ function PedidosPage() {
       toast.success(`Pedido #${pedido.numero} enviado para a fila de impressão.`);
       await qc.invalidateQueries({ queryKey: chaves.adminFilaImpressao });
     } catch (erro) {
-      toast.error(erro instanceof Error ? erro.message : "Não foi possível enfileirar a reimpressão.");
+      toast.error(
+        erro instanceof Error ? erro.message : "Não foi possível enfileirar a reimpressão.",
+      );
     }
   };
 
   const imprimirNoBluetooth = async (pedido: Pedido) => {
     try {
       await imprimirPedidoBluetooth(montarPayloadImpressao(pedido, config.data?.configuracoes));
-      toast.success(`Pedido #${pedido.numero} enviado para a impressora Bluetooth (${impressora.width} mm).`);
+      toast.success(
+        `Pedido #${pedido.numero} enviado para a impressora Bluetooth (${impressora.width} mm).`,
+      );
     } catch (erro) {
       toast.error(mensagemBluetooth(erro, "Não foi possível imprimir no Bluetooth."));
     }
@@ -237,7 +286,14 @@ function PedidosPage() {
 
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3">
         <div className="flex min-w-0 flex-1 basis-full items-center gap-3 sm:basis-auto">
-          <div className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-xl", impressora.printer ? "bg-primary/10 text-primary" : "bg-secondary text-muted-foreground")}>
+          <div
+            className={cn(
+              "grid h-10 w-10 shrink-0 place-items-center rounded-xl",
+              impressora.printer
+                ? "bg-primary/10 text-primary"
+                : "bg-secondary text-muted-foreground",
+            )}
+          >
             <Bluetooth className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
@@ -270,7 +326,10 @@ function PedidosPage() {
             />
             Automática
           </label>
-          <Link to="/admin/impressao" className="text-xs font-medium text-primary underline underline-offset-4">
+          <Link
+            to="/admin/impressao"
+            className="text-xs font-medium text-primary underline underline-offset-4"
+          >
             {impressora.printer ? "Configurar" : "Conectar impressora"}
           </Link>
         </div>
@@ -286,29 +345,41 @@ function PedidosPage() {
             className="h-10 w-full rounded-full border border-border bg-card pl-9 pr-3 text-sm focus:border-primary focus:outline-none"
           />
         </div>
-        <button type="button" onClick={() => void refetch()} className="h-10 rounded-full border border-border bg-card px-4 text-xs text-muted-foreground hover:bg-secondary">
+        <button
+          type="button"
+          onClick={() => void refetch()}
+          className="h-10 rounded-full border border-border bg-card px-4 text-xs text-muted-foreground hover:bg-secondary"
+        >
           Atualizar agora
         </button>
         <div className="flex h-10 items-center gap-2 rounded-full border border-border bg-card px-3 text-xs text-muted-foreground">
-          <Checkbox checked={apenasPendentes} onChange={setApenasPendentes} label="Só pagamento pendente" />
+          <Checkbox
+            checked={apenasPendentes}
+            onChange={setApenasPendentes}
+            label="Só pagamento pendente"
+          />
         </div>
       </div>
 
       <div className="hide-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
-        {([
-          ["andamento", `Em andamento${contagem.andamento ? ` (${contagem.andamento})` : ""}`],
-          ["novos", `Novos${contagem.novos ? ` (${contagem.novos})` : ""}`],
-          ["finalizados", "Finalizados"],
-          ["cancelados", "Cancelados"],
-          ["todos", "Todos"],
-        ] as const).map(([valor, rotulo]) => (
+        {(
+          [
+            ["andamento", `Em andamento${contagem.andamento ? ` (${contagem.andamento})` : ""}`],
+            ["novos", `Novos${contagem.novos ? ` (${contagem.novos})` : ""}`],
+            ["finalizados", "Finalizados"],
+            ["cancelados", "Cancelados"],
+            ["todos", "Todos"],
+          ] as const
+        ).map(([valor, rotulo]) => (
           <button
             key={valor}
             type="button"
             onClick={() => setFiltro(valor)}
             className={cn(
               "shrink-0 rounded-full border px-4 py-2 text-xs font-medium transition",
-              filtro === valor ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground",
+              filtro === valor
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-card text-muted-foreground hover:text-foreground",
             )}
           >
             {rotulo}
@@ -317,9 +388,21 @@ function PedidosPage() {
       </div>
 
       {isLoading ? (
-        <div className="space-y-2">{[0, 1, 2].map((n) => <Skeleton key={n} className="h-28 rounded-2xl" />)}</div>
+        <div className="space-y-2">
+          {[0, 1, 2].map((n) => (
+            <Skeleton key={n} className="h-28 rounded-2xl" />
+          ))}
+        </div>
       ) : isError ? (
-        <EstadoVazio titulo="Não foi possível carregar os pedidos" descricao={error instanceof Error ? error.message : "Tente novamente."} acao={<Button variant="outline" onClick={() => void refetch()}>Tentar novamente</Button>} />
+        <EstadoVazio
+          titulo="Não foi possível carregar os pedidos"
+          descricao={error instanceof Error ? error.message : "Tente novamente."}
+          acao={
+            <Button variant="outline" onClick={() => void refetch()}>
+              Tentar novamente
+            </Button>
+          }
+        />
       ) : lista.length ? (
         <div className="space-y-2">
           {lista.map((pedido) => {
@@ -329,6 +412,9 @@ function PedidosPage() {
               (status) => status !== "cancelado" && !pagamentoOnlinePendente,
             );
             const podeCancelar = !["entregue", "retirado", "cancelado"].includes(pedido.status);
+            const linkWhats = !pagamentoOnlinePendente
+              ? linkWhatsAppPedido(pedido, whatsapp)
+              : null;
             return (
               <article key={pedido.id} className="rounded-2xl border border-border bg-card p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -342,16 +428,34 @@ function PedidosPage() {
                           InfinitePay
                         </Badge>
                       ) : null}
-                      <Badge>{pedido.modalidade === "delivery" ? <><Bike className="h-3 w-3" /> Entrega</> : <><Store className="h-3 w-3" /> Retirada</>}</Badge>
+                      <Badge>
+                        {pedido.modalidade === "delivery" ? (
+                          <>
+                            <Bike className="h-3 w-3" /> Entrega
+                          </>
+                        ) : (
+                          <>
+                            <Store className="h-3 w-3" /> Retirada
+                          </>
+                        )}
+                      </Badge>
                     </div>
-                    <p className="mt-1 text-sm">{pedido.cliente_nome} • {pedido.cliente_telefone}</p>
+                    <p className="mt-1 text-sm">
+                      {pedido.cliente_nome} • {pedido.cliente_telefone}
+                    </p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      {dataHoraBR(pedido.created_at)} • {tempoRelativo(pedido.created_at)} • {pedido.itens.length} item(ns) • {FORMA_PAGAMENTO_LABEL[pedido.forma_pagamento]}
+                      {dataHoraBR(pedido.created_at)} • {tempoRelativo(pedido.created_at)} •{" "}
+                      {pedido.itens.length} item(ns) •{" "}
+                      {FORMA_PAGAMENTO_LABEL[pedido.forma_pagamento]}
                     </p>
                   </div>
                   <div className="text-right">
                     <p className="text-lg font-semibold">{moedaBRL(pedido.total)}</p>
-                    <button type="button" onClick={() => setSelecionadoId(pedido.id)} className="mt-1 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">
+                    <button
+                      type="button"
+                      onClick={() => setSelecionadoId(pedido.id)}
+                      className="mt-1 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                    >
                       Ver detalhes
                     </button>
                   </div>
@@ -359,17 +463,39 @@ function PedidosPage() {
 
                 <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
                   {proximos.map((status) => (
-                    <Button key={status} size="sm" variant={status === "pronto" ? "accent" : "primary"} onClick={() => void mudarStatus(pedido, status)}>
+                    <Button
+                      key={status}
+                      size="sm"
+                      variant={status === "pronto" ? "accent" : "primary"}
+                      onClick={() => void mudarStatus(pedido, status)}
+                    >
                       {ROTULO_ACAO[status]} <ArrowRight className="h-3.5 w-3.5" />
                     </Button>
                   ))}
                   {impressora.printer && !pagamentoOnlinePendente ? (
-                    <Button size="sm" variant="outline" onClick={() => void imprimirNoBluetooth(pedido)}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void imprimirNoBluetooth(pedido)}
+                    >
                       <Bluetooth className="h-3.5 w-3.5" /> Imprimir {impressora.width} mm
                     </Button>
                   ) : null}
+                  {linkWhats ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => window.open(linkWhats, "_blank", "noopener,noreferrer")}
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                    </Button>
+                  ) : null}
                   {pedido.pagamento_provedor === "infinitepay" && pedido.status !== "cancelado" ? (
-                    <Button size="sm" variant="outline" onClick={() => void verificarPagamento(pedido)}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void verificarPagamento(pedido)}
+                    >
                       <RefreshCw className="h-3.5 w-3.5" /> Verificar pagamento
                     </Button>
                   ) : pedido.status_pagamento !== "pago" && pedido.status !== "cancelado" ? (
@@ -378,11 +504,20 @@ function PedidosPage() {
                     </Button>
                   ) : null}
                   {podeCancelar ? (
-                    <Button size="sm" variant="ghost" className="text-danger hover:bg-danger/10" onClick={() => void mudarStatus(pedido, "cancelado")}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-danger hover:bg-danger/10"
+                      onClick={() => void mudarStatus(pedido, "cancelado")}
+                    >
                       <XCircle className="h-3.5 w-3.5" /> Cancelar
                     </Button>
                   ) : null}
-                  <button type="button" onClick={() => setSelecionadoId(pedido.id)} className="ml-auto text-xs text-muted-foreground hover:text-foreground">
+                  <button
+                    type="button"
+                    onClick={() => setSelecionadoId(pedido.id)}
+                    className="ml-auto text-xs text-muted-foreground hover:text-foreground"
+                  >
                     Abrir detalhes
                   </button>
                 </div>
@@ -393,12 +528,21 @@ function PedidosPage() {
       ) : (
         <EstadoVazio
           titulo={busca ? "Nenhum pedido encontrado" : "Nenhum pedido neste filtro"}
-          descricao={busca ? "Tente outro número, nome ou telefone." : "Os pedidos aparecem aqui automaticamente quando os clientes finalizarem a compra."}
+          descricao={
+            busca
+              ? "Tente outro número, nome ou telefone."
+              : "Os pedidos aparecem aqui automaticamente quando os clientes finalizarem a compra."
+          }
           icone={<Clock className="h-6 w-6" />}
         />
       )}
 
-      <Modal aberto={Boolean(selecionado)} aoFechar={() => setSelecionadoId(null)} titulo={selecionado ? `Pedido #${selecionado.numero}` : "Pedido"} largura="max-w-3xl">
+      <Modal
+        aberto={Boolean(selecionado)}
+        aoFechar={() => setSelecionadoId(null)}
+        titulo={selecionado ? `Pedido #${selecionado.numero}` : "Pedido"}
+        largura="max-w-3xl"
+      >
         {selecionado ? (
           <DetalhePedido
             pedido={selecionado}
@@ -431,6 +575,10 @@ function DetalhePedido({
 }) {
   const config = useQuery(adminConfiguracoesQuery);
   const [imprimindo, setImprimindo] = useState(false);
+  const whatsappLink =
+    pedido.pagamento_provedor !== "infinitepay" || pedido.status_pagamento === "pago"
+      ? linkWhatsAppPedido(pedido, config.data?.configuracoes.whatsapp)
+      : null;
 
   const imprimirBluetooth = async () => {
     setImprimindo(true);
@@ -466,20 +614,33 @@ function DetalhePedido({
           <p className="text-xs font-medium text-muted-foreground">Cliente</p>
           <p className="mt-1 text-sm">{pedido.cliente_nome}</p>
           <p className="text-sm text-muted-foreground">{pedido.cliente_telefone}</p>
-          {pedido.cliente_email ? <p className="text-sm text-muted-foreground">{pedido.cliente_email}</p> : null}
+          {pedido.cliente_email ? (
+            <p className="text-sm text-muted-foreground">{pedido.cliente_email}</p>
+          ) : null}
         </div>
         <div className="rounded-xl border border-border p-4">
           <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            {pedido.modalidade === "delivery" ? <MapPin className="h-3.5 w-3.5" /> : <Store className="h-3.5 w-3.5" />}
+            {pedido.modalidade === "delivery" ? (
+              <MapPin className="h-3.5 w-3.5" />
+            ) : (
+              <Store className="h-3.5 w-3.5" />
+            )}
             {pedido.modalidade === "delivery" ? "Endereço de entrega" : "Retirada no local"}
           </p>
           {pedido.modalidade === "delivery" ? (
             <div className="mt-1 text-sm">
               <p>
-                {[pedido.endereco, pedido.numero_endereco, pedido.complemento].filter(Boolean).join(", ")}
+                {[pedido.endereco, pedido.numero_endereco, pedido.complemento]
+                  .filter(Boolean)
+                  .join(", ")}
                 <br />
                 {[pedido.bairro, pedido.cidade, pedido.cep].filter(Boolean).join(" • ")}
-                {pedido.referencia ? <><br />Ref.: {pedido.referencia}</> : null}
+                {pedido.referencia ? (
+                  <>
+                    <br />
+                    Ref.: {pedido.referencia}
+                  </>
+                ) : null}
               </p>
               {pedido.latitude != null && pedido.longitude != null ? (
                 <a
@@ -508,7 +669,8 @@ function DetalhePedido({
           </p>
           {pedido.pagamento_provedor === "infinitepay" && pedido.status_pagamento !== "pago" ? (
             <p className="mt-2 rounded-lg bg-accent/10 px-3 py-2 text-xs text-accent">
-              Aguardando a confirmação da InfinitePay. Iniciar preparo e imprimir são liberados após o pagamento.
+              Aguardando a confirmação da InfinitePay. Iniciar preparo e imprimir são liberados após
+              o pagamento.
             </p>
           ) : null}
           {pedido.pagamento?.ultimo_erro ? (
@@ -528,19 +690,41 @@ function DetalhePedido({
           {pedido.itens.map((item) => (
             <li key={item.id} className="flex justify-between gap-4 py-2.5 text-sm">
               <div>
-                <p className="font-medium">{item.quantidade}x {item.nome}</p>
-                {item.adicionais.length ? <p className="text-xs text-muted-foreground">{item.adicionais.map((a) => a.nome).join(" • ")}</p> : null}
-                {item.observacao ? <p className="text-xs italic text-muted-foreground">“{item.observacao}”</p> : null}
+                <p className="font-medium">
+                  {item.quantidade}x {item.nome}
+                </p>
+                {item.adicionais.length ? (
+                  <p className="text-xs text-muted-foreground">
+                    {item.adicionais.map((a) => a.nome).join(" • ")}
+                  </p>
+                ) : null}
+                {item.observacao ? (
+                  <p className="text-xs italic text-muted-foreground">“{item.observacao}”</p>
+                ) : null}
               </div>
               <span className="shrink-0">{moedaBRL(item.preco_unitario * item.quantidade)}</span>
             </li>
           ))}
         </ul>
         <div className="mt-2 space-y-1 text-sm">
-          <div className="flex justify-between text-muted-foreground"><span>Subtotal</span><span>{moedaBRL(pedido.subtotal)}</span></div>
-          <div className="flex justify-between text-muted-foreground"><span>Entrega</span><span>{moedaBRL(pedido.taxa_entrega)}</span></div>
-          {pedido.desconto > 0 ? <div className="flex justify-between text-success"><span>Desconto {pedido.cupom_codigo ? `(${pedido.cupom_codigo})` : ""}</span><span>− {moedaBRL(pedido.desconto)}</span></div> : null}
-          <div className="flex justify-between border-t border-border pt-2 font-semibold"><span>Total</span><span>{moedaBRL(pedido.total)}</span></div>
+          <div className="flex justify-between text-muted-foreground">
+            <span>Subtotal</span>
+            <span>{moedaBRL(pedido.subtotal)}</span>
+          </div>
+          <div className="flex justify-between text-muted-foreground">
+            <span>Entrega</span>
+            <span>{moedaBRL(pedido.taxa_entrega)}</span>
+          </div>
+          {pedido.desconto > 0 ? (
+            <div className="flex justify-between text-success">
+              <span>Desconto {pedido.cupom_codigo ? `(${pedido.cupom_codigo})` : ""}</span>
+              <span>− {moedaBRL(pedido.desconto)}</span>
+            </div>
+          ) : null}
+          <div className="flex justify-between border-t border-border pt-2 font-semibold">
+            <span>Total</span>
+            <span>{moedaBRL(pedido.total)}</span>
+          </div>
         </div>
       </div>
 
@@ -552,15 +736,24 @@ function DetalhePedido({
       ) : null}
 
       <div className="rounded-xl border border-border p-4">
-        <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Clock className="h-3.5 w-3.5" /> Histórico</p>
+        <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <Clock className="h-3.5 w-3.5" /> Histórico
+        </p>
         <ul className="mt-2 space-y-1 text-sm">
           {(pedido.historico ?? []).map((h, indice) => (
-            <li key={`${h.created_at}-${indice}`} className="flex justify-between gap-3 text-muted-foreground">
+            <li
+              key={`${h.created_at}-${indice}`}
+              className="flex justify-between gap-3 text-muted-foreground"
+            >
               <span>{STATUS_LABEL[h.status_novo]}</span>
-              <span>{horaBR(h.created_at)} • {dataHoraBR(h.created_at)}</span>
+              <span>
+                {horaBR(h.created_at)} • {dataHoraBR(h.created_at)}
+              </span>
             </li>
           ))}
-          {!pedido.historico?.length ? <li className="text-muted-foreground">Sem eventos registrados.</li> : null}
+          {!pedido.historico?.length ? (
+            <li className="text-muted-foreground">Sem eventos registrados.</li>
+          ) : null}
         </ul>
       </div>
 
@@ -581,10 +774,24 @@ function DetalhePedido({
             <RefreshCw className="h-4 w-4" /> Verificar pagamento
           </Button>
         ) : pedido.status_pagamento !== "pago" && pedido.status !== "cancelado" ? (
-          <Button variant="outline" onClick={aoMarcarPago}><CircleDollarSign className="h-4 w-4" /> Marcar pago</Button>
+          <Button variant="outline" onClick={aoMarcarPago}>
+            <CircleDollarSign className="h-4 w-4" /> Marcar pago
+          </Button>
+        ) : null}
+        {whatsappLink ? (
+          <Button
+            variant="outline"
+            onClick={() => window.open(whatsappLink, "_blank", "noopener,noreferrer")}
+          >
+            <MessageCircle className="h-4 w-4" /> Avisar no WhatsApp
+          </Button>
         ) : null}
         {!["entregue", "retirado", "cancelado"].includes(pedido.status) ? (
-          <Button variant="ghost" className="text-danger hover:bg-danger/10" onClick={() => aoMudarStatus("cancelado")}>
+          <Button
+            variant="ghost"
+            className="text-danger hover:bg-danger/10"
+            onClick={() => aoMudarStatus("cancelado")}
+          >
             <XCircle className="h-4 w-4" /> Cancelar pedido
           </Button>
         ) : null}
