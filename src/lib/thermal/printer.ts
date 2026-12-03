@@ -68,7 +68,10 @@ export function carregarConfigImpressora(): PrinterConfig {
         mode: printer.mode === "classic" ? "classic" : "ble",
         address: typeof printer.address === "string" ? printer.address : null,
         serviceUuid: typeof printer.serviceUuid === "string" ? printer.serviceUuid : null,
-        characteristicUuid: typeof printer.characteristicUuid === "string" ? printer.characteristicUuid : null,
+        characteristicUuid:
+          typeof printer.characteristicUuid === "string" ? printer.characteristicUuid : null,
+        writeWithoutResponse:
+          typeof printer.writeWithoutResponse === "boolean" ? printer.writeWithoutResponse : null,
         width: Number(printer.width) === 58 ? 58 : 80,
       },
     };
@@ -243,6 +246,7 @@ export async function imprimirPedidoBluetooth(payload: TicketPayload): Promise<S
   }
   const printer = await conectarImpressoraSalva(config.printer);
   const comLargura = { ...printer, width: config.printer.width };
+  atualizarConfigImpressora({ printer: comLargura });
   await imprimirPayload(comLargura, payload);
   return comLargura;
 }

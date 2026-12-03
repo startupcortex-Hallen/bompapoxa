@@ -1,4 +1,8 @@
 import {
+  escolherCaracteristicaImpressora,
+  type PreferenciaCaracteristica,
+} from "./ble-characteristic";
+import {
   COMMON_PRINTER_SERVICES,
   delay,
   type PrinterDevice,
@@ -49,37 +53,67 @@ export async function listarImpressorasPareadasWeb(): Promise<PrinterDevice[]> {
   }
 }
 
-async function descobrirCaracteristica(server: BluetoothRemoteGATTServer): Promise<{
+async function descobrirCaracteristica(
+  server: BluetoothRemoteGATTServer,
+  preferida?: PreferenciaCaracteristica | null,
+): Promise<{
   serviceUuid: string;
   characteristic: BluetoothRemoteGATTCharacteristic;
+  writeWithoutResponse: boolean;
 }> {
   const services = await server.getPrimaryServices();
-  for (const service of services) {
-    const characteristics = await service.getCharacteristics();
-    for (const characteristic of characteristics) {
-      if (characteristic.properties.write || characteristic.properties.writeWithoutResponse) {
-        return { serviceUuid: service.uuid, characteristic };
-      }
-    }
-  }
-  throw new Error(
-    "A impressora conectou, mas não expôs uma característica de escrita ESC/POS. Ela pode usar Bluetooth Clássico; nesse caso, use o app Android.",
+  const encontrados = await Promise.allSettled(
+    services.map(async (service) => ({
+      uuid: service.uuid,
+      characteristics: await service.getCharacteristics(),
+    })),
   );
+  const resumos = encontrados.flatMap((resultado) =>
+    resultado.status === "fulfilled" ? [resultado.value] : [],
+  );
+  const escolha = escolherCaracteristicaImpressora(resumos, preferida);
+  if (!escolha) {
+    throw new Error(
+      "A impressora conectou, mas não expôs uma característica de escrita ESC/POS. Ela pode usar Bluetooth Clássico; nesse caso, use o app Android.",
+    );
+  }
+  return {
+    serviceUuid: escolha.serviceUuid,
+    characteristic: escolha.caracteristica,
+    writeWithoutResponse: Boolean(escolha.caracteristica.properties.writeWithoutResponse),
+  };
 }
 
-async function conectarDevice(device: BluetoothDevice): Promise<SavedPrinter> {
+async function conectarDevice(
+  device: BluetoothDevice,
+  preferida?: PreferenciaCaracteristica | null,
+): Promise<SavedPrinter> {
   if (!device.gatt) throw new Error("Este dispositivo não oferece conexão GATT.");
   const server = await device.gatt.connect();
-  const { serviceUuid, characteristic } = await descobrirCaracteristica(server);
-  conexao = { device, characteristic };
-  return {
-    id: device.id,
-    name: nomeDispositivo(device),
-    mode: "ble",
-    serviceUuid,
-    characteristicUuid: characteristic.uuid,
-    width: 80,
-  };
+  try {
+    const { serviceUuid, characteristic, writeWithoutResponse } = await descobrirCaracteristica(
+      server,
+      preferida,
+    );
+    conexao = { device, characteristic };
+    return {
+      id: device.id,
+      name: nomeDispositivo(device),
+      mode: "ble",
+      serviceUuid,
+      characteristicUuid: characteristic.uuid,
+      writeWithoutResponse,
+      width: 80,
+    };
+  } catch (erro) {
+    conexao = null;
+    try {
+      server.disconnect();
+    } catch {
+      // Ignora falha ao desconectar um dispositivo já desconectado.
+    }
+    throw erro;
+  }
 }
 
 export async function selecionarImpressoraWeb(): Promise<SavedPrinter> {
@@ -108,12 +142,10 @@ export async function conectarImpressoraWeb(saved: SavedPrinter): Promise<SavedP
   if (!device) {
     throw new Error("A impressora não está mais autorizada. Clique em Procurar e selecione novamente.");
   }
-  const conectada = await conectarDevice(device);
+  const conectada = await conectarDevice(device, saved);
   return {
     ...conectada,
     width: saved.width,
-    serviceUuid: saved.serviceUuid ?? conectada.serviceUuid,
-    characteristicUuid: saved.characteristicUuid ?? conectada.characteristicUuid,
   };
 }
 

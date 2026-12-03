@@ -16,13 +16,13 @@
 
 ## 2. Compatibilidade real
 
-| Plataforma | Bluetooth Clássico (SPP) | BLE |
-| --- | --- | --- |
-| App Android (APK) | Sim | Sim |
-| Chrome/Edge no Android | Não | Sim |
-| Chrome/Edge no computador | Não | Sim |
-| App iOS | Não (iOS não expõe SPP) | Sim |
-| Safari/Chrome no iPhone | Não | Não (Web Bluetooth indisponível) |
+| Plataforma                | Bluetooth Clássico (SPP) | BLE                              |
+| ------------------------- | ------------------------ | -------------------------------- |
+| App Android (APK)         | Sim                      | Sim                              |
+| Chrome/Edge no Android    | Não                      | Sim                              |
+| Chrome/Edge no computador | Não                      | Sim                              |
+| App iOS                   | Não (iOS não expõe SPP)  | Sim                              |
+| Safari/Chrome no iPhone   | Não                      | Não (Web Bluetooth indisponível) |
 
 A impressora precisa aceitar comandos **ESC/POS**. O pareamento Clássico deve ser feito também nas configurações de Bluetooth do Android.
 
@@ -76,6 +76,8 @@ O APK acima é de **debug** e serve para instalação interna. Para publicar na 
 
 - `src/lib/thermal/ticket.ts` — formatação do cupom 58/80 mm.
 - `src/lib/thermal/escpos.ts` — comandos ESC/POS e code page CP850.
+- `src/lib/thermal/ble-characteristic.ts` — escolha do serviço/característica GATT de escrita.
+- `src/lib/thermal/services.ts` — serviços e características conhecidos de impressoras.
 - `src/lib/thermal/web-bluetooth.ts` — Web Bluetooth (BLE).
 - `src/lib/thermal/native-bluetooth.ts` — BLE e Clássico no app Android.
 - `src/lib/thermal/printer.ts` — configuração salva, conexão e envio.
@@ -94,20 +96,21 @@ O APK acima é de **debug** e serve para instalação interna. Para publicar na 
 
 ## 7. Solução de problemas
 
-| Sintoma | Ação |
-| --- | --- |
-| “Bluetooth não suportado” no navegador | Use Chrome/Edge no Android/desktop ou instale o APK Android. |
-| Impressora Clássico não aparece | Pareie a impressora nas configurações de Bluetooth do Android e toque em Procurar novamente. |
-| BLE não encontra a impressora | Verifique se ela está ligada, próxima e se aceita BLE. Use Adicionar BLE. |
-| Permissão negada | Autorize o Bluetooth nas configurações do app/navegador. |
-| Conecta mas não imprime | Confirme que a impressora aceita ESC/POS e que o papel está configurado em 58/80 mm. |
-| Cupom com acentos errados | Ajuste o code page para PC850/PC860 ou use uma impressora compatível. |
-| Impressão corta no meio | Confira a largura do papel e a configuração 58/80 mm. |
+| Sintoma                                | Ação                                                                                         |
+| -------------------------------------- | -------------------------------------------------------------------------------------------- |
+| “Bluetooth não suportado” no navegador | Use Chrome/Edge no Android/desktop ou instale o APK Android.                                 |
+| Impressora Clássico não aparece        | Pareie a impressora nas configurações de Bluetooth do Android e toque em Procurar novamente. |
+| BLE não encontra a impressora          | Verifique se ela está ligada, próxima e se aceita BLE. Use Adicionar BLE.                    |
+| Permissão negada                       | Autorize o Bluetooth nas configurações do app/navegador.                                     |
+| Conecta mas não imprime                | Confirme que a impressora aceita ESC/POS e que o papel está configurado em 58/80 mm.         |
+| Cupom com acentos errados              | Ajuste o code page para PC850/PC860 ou use uma impressora compatível.                        |
+| Impressão corta no meio                | Confira a largura do papel e a configuração 58/80 mm.                                        |
 
 ## 8. Testes realizados
 
 - Formatação de cupom e ESC/POS cobertos por testes automatizados.
+- Seleção da característica GATT (incluindo rejeição do GATT padrão e preferência salva) coberta por testes automatizados.
 - Build web e build nativo concluídos.
-- APK Android compilado com sucesso.
+- APK Android compilado com sucesso e com o código de impressão atual.
 - App instalado e aberto no emulador Android; plugin `ThermalPrinter` registrado.
 - Homologação física da impressora Bluetooth pendente de equipamento real.

@@ -1,6 +1,10 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { BleClient, type BleDevice } from "@capacitor-community/bluetooth-le";
 import {
+  escolherCaracteristicaImpressora,
+  type PreferenciaCaracteristica,
+} from "./ble-characteristic";
+import {
   COMMON_PRINTER_SERVICES,
   bytesParaBase64,
   delay,
@@ -46,26 +50,26 @@ function nomeBle(device: BleDevice): string {
   return device.name?.trim() || "Impressora BLE";
 }
 
-async function descobrirCaracteristicaBle(deviceId: string): Promise<{
+async function descobrirCaracteristicaBle(
+  deviceId: string,
+  preferida?: PreferenciaCaracteristica | null,
+): Promise<{
   serviceUuid: string;
   characteristicUuid: string;
   writeWithoutResponse: boolean;
 }> {
   const services = await BleClient.getServices(deviceId);
-  for (const service of services) {
-    for (const characteristic of service.characteristics) {
-      if (characteristic.properties.writeWithoutResponse || characteristic.properties.write) {
-        return {
-          serviceUuid: service.uuid,
-          characteristicUuid: characteristic.uuid,
-          writeWithoutResponse: characteristic.properties.writeWithoutResponse,
-        };
-      }
-    }
+  const escolha = escolherCaracteristicaImpressora(services, preferida);
+  if (!escolha) {
+    throw new Error(
+      "A impressora conectou, mas não expôs uma característica de escrita ESC/POS. Verifique se ela é compatível.",
+    );
   }
-  throw new Error(
-    "A impressora conectou, mas não expôs uma característica de escrita ESC/POS. Verifique se ela é compatível.",
-  );
+  return {
+    serviceUuid: escolha.serviceUuid,
+    characteristicUuid: escolha.caracteristica.uuid,
+    writeWithoutResponse: Boolean(escolha.caracteristica.properties.writeWithoutResponse),
+  };
 }
 
 export async function listarImpressorasClassicas(): Promise<PrinterDevice[]> {
@@ -107,6 +111,14 @@ export async function desconectarImpressoraClassica(): Promise<void> {
   classicConectado = false;
 }
 
+async function desconectarDeviceBle(deviceId: string): Promise<void> {
+  try {
+    await BleClient.disconnect(deviceId);
+  } catch {
+    // Ignora falha ao desconectar um dispositivo já desconectado.
+  }
+}
+
 export async function selecionarImpressoraBleNativa(width: SavedPrinter["width"]): Promise<SavedPrinter> {
   await inicializarBle();
   const device = await BleClient.requestDevice({
@@ -117,43 +129,60 @@ export async function selecionarImpressoraBleNativa(width: SavedPrinter["width"]
   await BleClient.connect(device.deviceId, () => {
     bleConnection = null;
   });
-  const caracteristica = await descobrirCaracteristicaBle(device.deviceId);
-  bleConnection = { deviceId: device.deviceId, ...caracteristica };
-  return {
-    id: device.deviceId,
-    name: nomeBle(device),
-    mode: "ble",
-    serviceUuid: caracteristica.serviceUuid,
-    characteristicUuid: caracteristica.characteristicUuid,
-    width,
-  };
+  try {
+    const caracteristica = await descobrirCaracteristicaBle(device.deviceId);
+    bleConnection = { deviceId: device.deviceId, ...caracteristica };
+    return {
+      id: device.deviceId,
+      name: nomeBle(device),
+      mode: "ble",
+      serviceUuid: caracteristica.serviceUuid,
+      characteristicUuid: caracteristica.characteristicUuid,
+      writeWithoutResponse: caracteristica.writeWithoutResponse,
+      width,
+    };
+  } catch (erro) {
+    bleConnection = null;
+    await desconectarDeviceBle(device.deviceId);
+    throw erro;
+  }
 }
 
 export async function conectarImpressoraBleNativa(saved: SavedPrinter): Promise<SavedPrinter> {
-  if (!saved.serviceUuid || !saved.characteristicUuid) {
-    throw new Error("A impressora BLE não possui as características salvas. Procure novamente.");
-  }
+  if (!saved.id) throw new Error("Identificador da impressora BLE ausente.");
   await inicializarBle();
   await BleClient.connect(saved.id, () => {
     bleConnection = null;
   });
-  bleConnection = {
-    deviceId: saved.id,
-    serviceUuid: saved.serviceUuid,
-    characteristicUuid: saved.characteristicUuid,
-    writeWithoutResponse: true,
-  };
-  return saved;
+  try {
+    const caracteristica = await descobrirCaracteristicaBle(saved.id, saved);
+    bleConnection = {
+      deviceId: saved.id,
+      ...caracteristica,
+    };
+    return {
+      ...saved,
+      mode: "ble",
+      serviceUuid: caracteristica.serviceUuid,
+      characteristicUuid: caracteristica.characteristicUuid,
+      writeWithoutResponse: caracteristica.writeWithoutResponse,
+    };
+  } catch (erro) {
+    bleConnection = null;
+    await desconectarDeviceBle(saved.id);
+    throw erro;
+  }
 }
 
 export async function enviarImpressoraBleNativa(bytes: Uint8Array): Promise<void> {
-  if (!bleConnection) throw new Error("Impressora BLE não conectada.");
-  const { deviceId, serviceUuid, characteristicUuid } = bleConnection;
+  const conexao = bleConnection;
+  if (!conexao) throw new Error("Impressora BLE não conectada.");
+  const { deviceId, serviceUuid, characteristicUuid, writeWithoutResponse } = conexao;
   const tamanho = 20;
   for (let offset = 0; offset < bytes.length; offset += tamanho) {
     const pedaco = bytes.slice(offset, offset + tamanho);
     const view = new DataView(pedaco.buffer, pedaco.byteOffset, pedaco.byteLength);
-    if (bleConnection.writeWithoutResponse) {
+    if (writeWithoutResponse) {
       await BleClient.writeWithoutResponse(deviceId, serviceUuid, characteristicUuid, view);
     } else {
       await BleClient.write(deviceId, serviceUuid, characteristicUuid, view);
@@ -164,11 +193,7 @@ export async function enviarImpressoraBleNativa(bytes: Uint8Array): Promise<void
 
 export async function desconectarImpressoraBleNativa(): Promise<void> {
   if (bleConnection) {
-    try {
-      await BleClient.disconnect(bleConnection.deviceId);
-    } catch {
-      // Ignora se já estava desconectado.
-    }
+    await desconectarDeviceBle(bleConnection.deviceId);
   }
   bleConnection = null;
 }

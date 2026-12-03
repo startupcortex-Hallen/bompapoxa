@@ -1,9 +1,7 @@
 # BOM PA POXA — Cardápio digital
 
-Sistema de cardápio digital e pedidos para a BOM PA POXA, derivado do projeto open-source
-[THAAL](https://github.com/rummanhassan13/thaal). A aplicação foi adaptada para português
-brasileiro, ganhou identidade visual própria, banco isolado no Supabase e publicação estática
-no GitHub Pages.
+Sistema de cardápio digital e pedidos para a BOM PA POXA, em português brasileiro, com
+identidade visual própria, banco no Supabase e publicação estática no GitHub Pages.
 
 - Repositório: https://github.com/startupcortex-Hallen/bompapoxa
 - Publicação: https://startupcortex-hallen.github.io/bompapoxa/
@@ -67,6 +65,9 @@ O cardápio público foi reestruturado como uma experiência cinematográfica in
 - Animações de entrada por IntersectionObserver, microinterações de hover/clique e respeito a `prefers-reduced-motion`.
 - Busca, modais, sacola, checkout e mapa noturno restilizados sem alterar a lógica de negócio existente.
 
+Cores, tipografia, logo e capa são configuráveis pelo painel. Enquanto a logo oficial não for
+enviada, o sistema usa um fallback tipográfico com o nome BOM PA POXA.
+
 ## O que o sistema faz
 
 ### Cardápio público
@@ -129,13 +130,16 @@ A formatação e o protocolo foram testados sem impressora física. A homologaç
 
 - Menu **Impressora** no painel administrativo, com busca, conexão, desconexão e troca de impressora.
 - Papel 58 mm (32 colunas) ou 80 mm (48 colunas), com formatação ESC/POS adaptada.
+- Detecção automática do serviço/característica GATT de escrita, ignorando o GATT padrão do
+  dispositivo, com preferência pelo canal salvo e suporte a `write without response`.
 - Impressora salva no aparelho e reconexão automática.
 - Botão **Imprimir Bluetooth** no detalhe do pedido e teste de impressão no painel.
 - App Android nativo (Capacitor) com Bluetooth Clássico (SPP) e BLE; navegador Chrome/Edge com BLE.
 - APK de debug gerado em `android/app/build/outputs/apk/debug/app-debug.apk`.
 - Guia: [`docs/impressao-bluetooth.md`](docs/impressao-bluetooth.md).
 
-A homologação física da impressora Bluetooth também depende do equipamento real.
+A homologação física da impressora Bluetooth depende do equipamento real. O APK de debug já
+inclui a seleção de característica GATT e o modo de escrita atuais.
 
 ## Stack
 
@@ -199,24 +203,24 @@ A aplicação local fica em `http://localhost:5173/bompapoxa/` porque o build us
 
 Scripts:
 
-| Script | Descrição |
-| --- | --- |
-| `npm run dev` | Servidor de desenvolvimento |
-| `npm run build` | Build de produção em `dist/` |
-| `npm run preview` | Pré-visualização do build |
-| `npm run typecheck` | Verificação TypeScript |
-| `npm run lint` | ESLint |
-| `npm test` | Testes unitários de UI/utilidades |
+| Script                      | Descrição                                                                    |
+| --------------------------- | ---------------------------------------------------------------------------- |
+| `npm run dev`               | Servidor de desenvolvimento                                                  |
+| `npm run build`             | Build de produção em `dist/`                                                 |
+| `npm run preview`           | Pré-visualização do build                                                    |
+| `npm run typecheck`         | Verificação TypeScript                                                       |
+| `npm run lint`              | ESLint                                                                       |
+| `npm test`                  | Testes unitários de UI/utilidades                                            |
 | `npm run test:integrations` | Testes do núcleo InfinitePay (eventos, valores, payloads) e do cupom ESC/POS |
-| `npm run test:agent` | Testes de formatação do agente de impressão |
-| `npm run test:sql` | Valida as migrations em PostgreSQL local (PGlite) |
-| `npm run format` | Prettier |
+| `npm run test:agent`        | Testes de formatação do agente de impressão                                  |
+| `npm run test:sql`          | Valida as migrations em PostgreSQL local (PGlite)                            |
+| `npm run format`            | Prettier                                                                     |
 
 ## Variáveis de ambiente
 
-| Variável | Uso |
-| --- | --- |
-| `VITE_SUPABASE_URL` | URL pública do projeto Supabase |
+| Variável                 | Uso                              |
+| ------------------------ | -------------------------------- |
+| `VITE_SUPABASE_URL`      | URL pública do projeto Supabase  |
 | `VITE_SUPABASE_ANON_KEY` | Chave pública `anon`/publishable |
 
 A chave `anon` é pública por definição e pode ser usada no frontend. Nunca inclua
@@ -253,22 +257,6 @@ Consulte [`supabase/README.md`](supabase/README.md) para executar e validar.
 - Uploads exigem perfil administrador e ficam restritos ao bucket e às pastas permitidas.
 - Não há cadastro público de administradores na interface.
 
-## Identidade visual
-
-O Instagram não disponibilizou o conteúdo do perfil sem autenticação durante a execução. Por
-isso, a identidade aplicada é provisória e documentada, não uma afirmação de extração do perfil:
-
-- terracota `#B23A2A`
-- creme `#FAF5EC`
-- areia `#F1E3CF`
-- dourado `#E8A33D`
-- cacau `#2A1710`
-- tipografia Fraunces + Figtree
-
-As cores, a tipografia, a logo e a capa são configuráveis pelo painel. Enquanto a logo oficial
-não for enviada, o sistema usa um fallback tipográfico com o nome BOM PA POXA. Nenhuma imagem
-aleatória foi usada como produto real.
-
 ## Publicação no GitHub Pages
 
 O workflow em `.github/workflows/deploy.yml` executa typecheck, lint, testes e build a cada push
@@ -295,10 +283,12 @@ o `index.html` e as URLs absolutas do README.
 
 - `npm run typecheck`
 - `npm run lint`
-- `npm test` — 27 testes unitários
+- `npm test` — 49 testes unitários (inclui detecção de característica GATT e formatação de cupom)
 - `npm run test:integrations` — 11 testes de núcleo InfinitePay e formatação ESC/POS
+- `npm run test:agent` — 5 testes de formatação do agente de impressão
 - `npm run test:sql` — migrations executadas em PostgreSQL via PGlite com stubs de `auth` e `storage`, incluindo pedido completo, cupom, itens, histórico, promoção de administrador, RPC de combos, transição do gateway de pagamento e políticas RLS.
-- `npm run build`
+- `npm run build` e `npm run build:native`
+- APK Android de debug gerado com o código atual de impressão Bluetooth.
 - Migration aplicada no Supabase real via Management API: 14 tabelas, 25 policies públicas + 4 de Storage, bucket e administrador inicial verificados.
 - Login real do administrador no site publicado e leitura do dashboard com dados reais.
 - CRUD real de categoria: criação e exclusão com confirmação.
@@ -328,18 +318,12 @@ o `index.html` e as URLs absolutas do README.
 - Trocar a senha do administrador inicial em **Minha conta > Segurança** e alterar o e-mail no Supabase (**Authentication > Users**), pois o usuário inicial usa um e-mail reservado de provisionamento.
 - Configurar `Site URL` e `Redirect URLs` no Supabase Auth para o domínio do GitHub Pages e para o ambiente local.
 - O catálogo real já está aplicado. Use o painel para trocar os placeholders de Kebab Kafta, Kebab Tavuk, Combo Enrolado e Combo Frangolino pelas fotos oficiais. Não execute `cleanup-demo.sql` enquanto o cardápio real estiver ativo.
-- O projeto não integra gateway de pagamento; o pagamento é registrado e conferido manualmente.
 - O painel atualiza pedidos por polling a cada 15 segundos; não foi adicionada publicação Realtime para evitar alterações em objetos compartilhados do Supabase.
 - O Personal Access Token usado no provisionamento foi fornecido na conversa e não foi gravado no repositório; recomenda-se revogá-lo ou rotacioná-lo após a configuração.
-- A licença do THAAL original deve ser confirmada antes de redistribuir o código.
+- A homologação da InfinitePay com pagamentos reais e a validação da impressão em hardware físico ainda dependem dos respectivos acessos externos.
 
-## Créditos e licença
+## Créditos
 
-Base funcional e arquitetura original: [THAAL](https://github.com/rummanhassan13/thaal), de
-Rumman Hassan. Adaptação para BOM PA POXA, tradução, identidade, isolamento de banco e publicação
-estática realizados neste repositório.
-
-O THAAL original não declara uma licença de código aberto; os direitos permanecem reservados ao
-autor original. Esta adaptação foi realizada para o repositório BOM PA POXA a pedido do
-responsável pelo estabelecimento. Antes de redistribuir o código, confirme a autorização com o
-autor original.
+Base funcional inicial: [THAAL](https://github.com/rummanhassan13/thaal), de Rumman Hassan.
+Adaptação para BOM PA POXA, tradução, identidade, banco no Supabase e publicação estática
+realizados neste repositório.
