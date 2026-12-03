@@ -10,6 +10,7 @@ import {
   MessageCircle,
   MessageSquare,
   LoaderCircle,
+  LocateFixed,
   Plus,
   QrCode,
   RefreshCw,
@@ -37,6 +38,7 @@ import {
   buscarCep,
   buscarCoordenadasEndereco,
   formatarCep,
+  reverterCoordenadas,
   type Coordenadas,
   type EnderecoGeocodificado,
 } from "@/lib/geocoding";
@@ -261,6 +263,7 @@ export function CartDrawer({
   const [codigoAplicado, setCodigoAplicado] = useState<string | null>(null);
   const [coordenadas, setCoordenadas] = useState<Coordenadas | null>(null);
   const [buscandoCep, setBuscandoCep] = useState(false);
+  const [localizandoEndereco, setLocalizandoEndereco] = useState(false);
   const [cepMensagem, setCepMensagem] = useState<string | null>(null);
   const ultimoCepRef = useRef("");
   const enviandoRef = useRef(false);
@@ -381,6 +384,53 @@ export function CartDrawer({
     }));
     if (endereco.cep) ultimoCepRef.current = somenteDigitos(endereco.cep);
     if (endereco.rotulo) setCepMensagem(`Local selecionado: ${endereco.rotulo}`);
+  };
+
+  const usarMinhaLocalizacao = () => {
+    setErro(null);
+    if (!navigator.geolocation) {
+      setCepMensagem(
+        "A localização não está disponível neste navegador. Preencha o endereço manualmente.",
+      );
+      return;
+    }
+    setLocalizandoEndereco(true);
+    setCepMensagem("Obtendo sua localização…");
+    navigator.geolocation.getCurrentPosition(
+      (posicao) => {
+        const ponto = {
+          latitude: posicao.coords.latitude,
+          longitude: posicao.coords.longitude,
+        };
+        void (async () => {
+          try {
+            const endereco = await reverterCoordenadas(ponto.latitude, ponto.longitude);
+            aplicarEnderecoDoMapa(ponto, endereco);
+            const preencheu = Boolean(endereco.endereco || endereco.bairro || endereco.cidade);
+            setCepMensagem(
+              preencheu
+                ? "Localização preenchida. Confira o número e ajuste o pino no mapa."
+                : "Localização marcada no mapa. Complete os campos que faltarem.",
+            );
+          } catch {
+            setCepMensagem(
+              "Localização marcada no mapa, mas não foi possível preencher o endereço. Complete os campos manualmente.",
+            );
+          } finally {
+            setLocalizandoEndereco(false);
+          }
+        })();
+      },
+      (falha) => {
+        setLocalizandoEndereco(false);
+        setCepMensagem(
+          falha.code === falha.PERMISSION_DENIED
+            ? "Permissão de localização negada. Autorize no navegador ou preencha o endereço manualmente."
+            : "Não foi possível obter sua localização. Preencha o endereço manualmente ou toque no mapa.",
+        );
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    );
   };
 
   const taxa = useMemo(() => {
@@ -968,9 +1018,29 @@ export function CartDrawer({
 
               {form.modalidade === "delivery" ? (
                 <div className="space-y-4 rounded-xl border border-border p-3.5">
-                  <p className="flex items-center gap-2 text-sm font-medium">
-                    <MapPin className="h-4 w-4" /> Endereço de entrega
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="flex items-center gap-2 text-sm font-medium">
+                      <MapPin className="h-4 w-4" /> Endereço de entrega
+                    </p>
+                    <button
+                      type="button"
+                      onClick={usarMinhaLocalizacao}
+                      disabled={localizandoEndereco || buscandoCep}
+                      className="group inline-flex shrink-0 items-center gap-1.5 rounded-full border border-gold/25 bg-gold/10 px-2.5 py-1 text-[11px] font-semibold text-gold transition hover:border-gold/50 hover:bg-gold/15 active:scale-[0.98] disabled:cursor-wait disabled:opacity-60"
+                    >
+                      {localizandoEndereco ? (
+                        <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <LocateFixed className="h-3.5 w-3.5 transition group-hover:scale-110" />
+                      )}
+                      <span className="hidden sm:inline">
+                        {localizandoEndereco ? "Localizando…" : "Minha localização"}
+                      </span>
+                      <span className="sm:hidden">
+                        {localizandoEndereco ? "Localizando…" : "Localização"}
+                      </span>
+                    </button>
+                  </div>
                   <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
                     <Input
                       label="CEP"

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { LoaderCircle, LocateFixed, MapPin, Search } from "lucide-react";
+import { LoaderCircle, MapPin, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   buscarEnderecoPhoton,
@@ -41,7 +41,6 @@ export function MapaEndereco({
   const [resultados, setResultados] = useState<EnderecoGeocodificado[]>([]);
   const [buscando, setBuscando] = useState(false);
   const [buscandoEndereco, setBuscandoEndereco] = useState(false);
-  const [localizando, setLocalizando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
@@ -161,37 +160,6 @@ export function MapaEndereco({
     aoMudarRef.current(resultado.coordenadas, resultado);
   };
 
-  const usarLocalizacao = () => {
-    setErro(null);
-    if (!navigator.geolocation) {
-      setErro("A geolocalização não está disponível neste navegador.");
-      return;
-    }
-    setLocalizando(true);
-    navigator.geolocation.getCurrentPosition(
-      (posicao) => {
-        const ponto = { latitude: posicao.coords.latitude, longitude: posicao.coords.longitude };
-        colocarMarcador(ponto);
-        mapaRef.current?.flyTo([ponto.latitude, ponto.longitude], 17);
-        void reverterCoordenadas(ponto.latitude, ponto.longitude)
-          .then((endereco) => {
-            if (endereco.rotulo) setBusca(endereco.rotulo);
-            aoMudarRef.current(ponto, endereco);
-          })
-          .finally(() => setLocalizando(false));
-      },
-      (falha) => {
-        setLocalizando(false);
-        setErro(
-          falha.code === falha.PERMISSION_DENIED
-            ? "Permissão de localização negada. Preencha o endereço manualmente ou toque no mapa."
-            : "Não foi possível obter sua localização. Toque no mapa para escolher o ponto.",
-        );
-      },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
-    );
-  };
-
   return (
     <div className={cn("space-y-2.5", className)}>
       <form onSubmit={pesquisar} className="flex flex-col gap-2 sm:flex-row">
@@ -214,16 +182,6 @@ export function MapaEndereco({
             className="flex-1 sm:flex-none"
           >
             <Search className="h-3.5 w-3.5" /> Buscar
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            carregando={localizando}
-            onClick={usarLocalizacao}
-            className="flex-1 sm:flex-none"
-          >
-            <LocateFixed className="h-3.5 w-3.5" /> Minha localização
           </Button>
         </div>
       </form>
