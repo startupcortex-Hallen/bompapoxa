@@ -283,7 +283,7 @@ o `index.html` e as URLs absolutas do README.
 
 - `npm run typecheck`
 - `npm run lint`
-- `npm test` — 49 testes unitários (inclui detecção de característica GATT e formatação de cupom)
+- `npm test` — 53 testes unitários (inclui detecção de característica GATT, formatação de cupom e geocodificação do CEP)
 - `npm run test:integrations` — 11 testes de núcleo InfinitePay e formatação ESC/POS
 - `npm run test:agent` — 5 testes de formatação do agente de impressão
 - `npm run test:sql` — migrations executadas em PostgreSQL via PGlite com stubs de `auth` e `storage`, incluindo pedido completo, cupom, itens, histórico, promoção de administrador, RPC de combos, transição do gateway de pagamento e políticas RLS.

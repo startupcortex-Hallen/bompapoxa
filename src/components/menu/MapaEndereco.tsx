@@ -33,7 +33,9 @@ export function MapaEndereco({
   const mapaRef = useRef<L.Map | null>(null);
   const marcadorRef = useRef<L.Marker | null>(null);
   const aoMudarRef = useRef(aoMudar);
-  const selecionarRef = useRef<(latitude: number, longitude: number) => Promise<void>>(async () => undefined);
+  const selecionarRef = useRef<(latitude: number, longitude: number) => Promise<void>>(
+    async () => undefined,
+  );
   const coordenadasRef = useRef(coordenadas);
   const [busca, setBusca] = useState("");
   const [resultados, setResultados] = useState<EnderecoGeocodificado[]>([]);
@@ -84,8 +86,9 @@ export function MapaEndereco({
 
   useEffect(() => {
     if (!containerRef.current || mapaRef.current) return;
+    const container = containerRef.current;
     const inicial = coordenadasRef.current;
-    const mapa = L.map(containerRef.current, {
+    const mapa = L.map(container, {
       center: inicial ? [inicial.latitude, inicial.longitude] : CENTRO_BRASIL,
       zoom: inicial ? 16 : 4,
       zoomControl: true,
@@ -101,7 +104,14 @@ export function MapaEndereco({
     if (inicial) {
       colocarMarcador(inicial);
     }
+    const redimensionar = () => mapa.invalidateSize();
+    const observador =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(redimensionar) : null;
+    observador?.observe(container);
+    const timer = window.setTimeout(redimensionar, 0);
     return () => {
+      window.clearTimeout(timer);
+      observador?.disconnect();
       mapa.remove();
       mapaRef.current = null;
       marcadorRef.current = null;
@@ -109,9 +119,14 @@ export function MapaEndereco({
   }, []);
 
   useEffect(() => {
-    if (!coordenadas || !mapaRef.current) return;
-    colocarMarcador(coordenadas);
     const mapa = mapaRef.current;
+    if (!mapa) return;
+    if (!coordenadas) {
+      marcadorRef.current?.remove();
+      marcadorRef.current = null;
+      return;
+    }
+    colocarMarcador(coordenadas);
     const zoom = mapa.getZoom();
     if (zoom < 15) mapa.setView([coordenadas.latitude, coordenadas.longitude], 16);
     else mapa.panTo([coordenadas.latitude, coordenadas.longitude]);
@@ -191,10 +206,23 @@ export function MapaEndereco({
           />
         </div>
         <div className="flex gap-2">
-          <Button type="submit" variant="outline" size="sm" carregando={buscando} className="flex-1 sm:flex-none">
+          <Button
+            type="submit"
+            variant="outline"
+            size="sm"
+            carregando={buscando}
+            className="flex-1 sm:flex-none"
+          >
             <Search className="h-3.5 w-3.5" /> Buscar
           </Button>
-          <Button type="button" variant="outline" size="sm" carregando={localizando} onClick={usarLocalizacao} className="flex-1 sm:flex-none">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            carregando={localizando}
+            onClick={usarLocalizacao}
+            className="flex-1 sm:flex-none"
+          >
             <LocateFixed className="h-3.5 w-3.5" /> Minha localização
           </Button>
         </div>
@@ -203,7 +231,10 @@ export function MapaEndereco({
       {resultados.length ? (
         <ul className="max-h-40 overflow-y-auto rounded-lg border border-border bg-card">
           {resultados.map((resultado, indice) => (
-            <li key={`${resultado.rotulo}-${resultado.coordenadas.latitude}-${indice}`} className="border-b border-border last:border-0">
+            <li
+              key={`${resultado.rotulo}-${resultado.coordenadas.latitude}-${indice}`}
+              className="border-b border-border last:border-0"
+            >
               <button
                 type="button"
                 onClick={() => escolherResultado(resultado)}
@@ -213,7 +244,9 @@ export function MapaEndereco({
                 <span>
                   <span className="block font-medium text-foreground">{resultado.rotulo}</span>
                   <span className="block text-[11px] text-muted-foreground">
-                    {[resultado.bairro, resultado.cidade, resultado.estado].filter(Boolean).join(" • ")}
+                    {[resultado.bairro, resultado.cidade, resultado.estado]
+                      .filter(Boolean)
+                      .join(" • ")}
                   </span>
                 </span>
               </button>
@@ -234,7 +267,8 @@ export function MapaEndereco({
         <p className="text-xs text-danger">{erro}</p>
       ) : (
         <p className="text-[11px] text-muted-foreground">
-          Toque no mapa ou arraste o pino para ajustar o ponto exato. Busca por OpenStreetMap/Photon.
+          Toque no mapa ou arraste o pino para ajustar o ponto exato. Busca por
+          OpenStreetMap/Photon.
         </p>
       )}
     </div>

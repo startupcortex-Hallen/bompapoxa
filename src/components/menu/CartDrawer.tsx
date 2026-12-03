@@ -66,12 +66,7 @@ const PIX_RECEBEDOR = {
   tipo: "Telefone",
 } as const;
 
-type PagamentoCheckout =
-  | "pix"
-  | "dinheiro"
-  | "cartao_credito"
-  | "cartao_debito"
-  | "online";
+type PagamentoCheckout = "pix" | "dinheiro" | "cartao_credito" | "cartao_debito" | "online";
 
 const PAGAMENTO_LABEL: Record<PagamentoCheckout, string> = {
   online: "Pagamento online (PIX ou cartão)",
@@ -107,7 +102,18 @@ function emailValido(email: string): boolean {
   const valor = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(valor)) return false;
   const tld = valor.slice(valor.lastIndexOf(".") + 1);
-  return !["local", "localhost", "test", "invalid", "example", "internal", "lan", "home", "corp", "onion"].includes(tld);
+  return ![
+    "local",
+    "localhost",
+    "test",
+    "invalid",
+    "example",
+    "internal",
+    "lan",
+    "home",
+    "corp",
+    "onion",
+  ].includes(tld);
 }
 
 function urlWhatsApp(mensagem: string): string {
@@ -148,7 +154,9 @@ function montarMensagemPedido({
       const adicionais = item.adicionais.length
         ? `\n   Adicionais: ${item.adicionais.map((a) => `${a.nome} (+${moedaBRL(a.preco)})`).join(", ")}`
         : "";
-      const escolhas = item.comboEscolhas?.length ? `\n   Escolhas: ${item.comboEscolhas.join(", ")}` : "";
+      const escolhas = item.comboEscolhas?.length
+        ? `\n   Escolhas: ${item.comboEscolhas.join(", ")}`
+        : "";
       const observacao = item.observacao ? `\n   Observação: ${item.observacao}` : "";
       return `${linha}${adicionais}${escolhas}${observacao}`;
     })
@@ -171,11 +179,16 @@ function montarMensagemPedido({
       ? ` (troco para ${moedaBRL(Number(form.trocoPara.replace(",", ".")))})`
       : "";
   const pagamento = `${PAGAMENTO_LABEL[form.formaPagamento]}${troco}`;
-  const notaPix = form.formaPagamento === "pix" ? "\n\nPagamento PIX manual: anexarei o comprovante nesta conversa." : "";
+  const notaPix =
+    form.formaPagamento === "pix"
+      ? "\n\nPagamento PIX manual: anexarei o comprovante nesta conversa."
+      : "";
   const notaOnline = formaOnline(form.formaPagamento)
     ? "\n\nPagamento online via InfinitePay. A confirmação depende do checkout e do webhook do gateway."
     : "";
-  const observacoes = form.observacoes.trim() ? `\n\nObservações gerais:\n${form.observacoes.trim()}` : "";
+  const observacoes = form.observacoes.trim()
+    ? `\n\nObservações gerais:\n${form.observacoes.trim()}`
+    : "";
   const desconto = resultado.desconto > 0 ? `Desconto: - ${moedaBRL(resultado.desconto)}\n` : "";
 
   return `NOVO PEDIDO
@@ -240,7 +253,9 @@ export function CartDrawer({
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [cupomCodigo, setCupomCodigo] = useState("");
-  const [cupomMensagem, setCupomMensagem] = useState<{ texto: string; valido: boolean } | null>(null);
+  const [cupomMensagem, setCupomMensagem] = useState<{ texto: string; valido: boolean } | null>(
+    null,
+  );
   const [desconto, setDesconto] = useState(0);
   const [subtotalCupom, setSubtotalCupom] = useState<number | null>(null);
   const [codigoAplicado, setCodigoAplicado] = useState<string | null>(null);
@@ -271,7 +286,9 @@ export function CartDrawer({
     setForm((atual) => ({
       ...atual,
       modalidade: config.aceita_delivery ? atual.modalidade : "retirada",
-      formaPagamento: opcoes.includes(atual.formaPagamento) ? atual.formaPagamento : (opcoes[0] ?? "pix"),
+      formaPagamento: opcoes.includes(atual.formaPagamento)
+        ? atual.formaPagamento
+        : (opcoes[0] ?? "pix"),
       cidade: atual.cidade || config.cidade || "",
     }));
   }, [config.aceita_delivery, config.formas_pagamento, config.cidade, pagamentoConfig]);
@@ -309,19 +326,37 @@ export function CartDrawer({
           return;
         }
         ultimoCepRef.current = digitos;
+        setCoordenadas(null);
         setForm((atual) => ({
           ...atual,
           endereco: cep.endereco || atual.endereco,
           bairro: cep.bairro || atual.bairro,
           cidade: cep.cidade || atual.cidade,
         }));
-        setCepMensagem("Endereço preenchido pelo CEP. Confira o número e ajuste o pino no mapa.");
-        const coordenadasCep = await buscarCoordenadasEndereco(
-          [cep.endereco, cep.bairro, cep.cidade, cep.estado].filter(Boolean).join(", "),
-        );
-        if (!cancelado && coordenadasCep) setCoordenadas(coordenadasCep);
+        setCepMensagem("Endereço preenchido pelo CEP. Ajuste o número e confira o pino no mapa.");
+        const resultadoMapa = await buscarCoordenadasEndereco({
+          cep: formatarCep(cep.cep),
+          endereco: cep.endereco,
+          bairro: cep.bairro,
+          cidade: cep.cidade,
+          estado: cep.estado,
+        });
+        if (cancelado) return;
+        if (resultadoMapa) {
+          setCoordenadas(resultadoMapa.coordenadas);
+          setCepMensagem(
+            resultadoMapa.aproximado
+              ? "Endereço preenchido pelo CEP. O mapa foi centralizado na região do endereço — arraste o pino até o ponto exato."
+              : "Endereço preenchido pelo CEP. Ajuste o número e confira o pino no mapa.",
+          );
+        } else {
+          setCepMensagem(
+            "Endereço preenchido pelo CEP, mas não foi possível localizar no mapa. Arraste o pino ou use “Minha localização”.",
+          );
+        }
       } catch {
-        if (!cancelado) setCepMensagem("Não foi possível consultar o CEP agora. Preencha manualmente.");
+        if (!cancelado)
+          setCepMensagem("Não foi possível consultar o CEP agora. Preencha manualmente.");
       } finally {
         if (!cancelado) setBuscandoCep(false);
       }
@@ -376,7 +411,10 @@ export function CartDrawer({
       setSubtotalCupom(resposta.valido ? subtotal : null);
       setCodigoAplicado(resposta.valido ? cupomCodigo.trim().toUpperCase() : null);
     } catch (erroCupom) {
-      setCupomMensagem({ texto: erroCupom instanceof Error ? erroCupom.message : "Cupom inválido.", valido: false });
+      setCupomMensagem({
+        texto: erroCupom instanceof Error ? erroCupom.message : "Cupom inválido.",
+        valido: false,
+      });
       setDesconto(0);
       setSubtotalCupom(null);
       setCodigoAplicado(null);
@@ -421,7 +459,10 @@ export function CartDrawer({
       setErro("Confira o e-mail informado. Ele será usado para pré-preencher o checkout.");
       return;
     }
-    if (form.modalidade === "delivery" && (!form.endereco.trim() || !form.numero.trim() || !form.bairro.trim() || !form.cidade.trim())) {
+    if (
+      form.modalidade === "delivery" &&
+      (!form.endereco.trim() || !form.numero.trim() || !form.bairro.trim() || !form.cidade.trim())
+    ) {
       setErro("Preencha o endereço completo para entrega.");
       return;
     }
@@ -429,7 +470,10 @@ export function CartDrawer({
       setErro("Escolha uma forma de pagamento disponível.");
       return;
     }
-    const troco = form.formaPagamento === "dinheiro" && form.trocoPara ? Number(form.trocoPara.replace(",", ".")) : null;
+    const troco =
+      form.formaPagamento === "dinheiro" && form.trocoPara
+        ? Number(form.trocoPara.replace(",", "."))
+        : null;
     if (troco !== null && (!Number.isFinite(troco) || troco < total)) {
       setErro("O valor para troco deve ser maior ou igual ao total.");
       return;
@@ -462,7 +506,7 @@ export function CartDrawer({
         modalidade: form.modalidade,
         endereco:
           form.modalidade === "delivery"
-              ? {
+            ? {
                 cep: form.cep || null,
                 endereco: form.endereco,
                 numero: form.numero,
@@ -481,7 +525,12 @@ export function CartDrawer({
         cupom: desconto > 0 && codigoAplicado ? codigoAplicado : undefined,
       });
 
-      const mensagem = montarMensagemPedido({ numero: resposta.numero, itens, form, resultado: resposta });
+      const mensagem = montarMensagemPedido({
+        numero: resposta.numero,
+        itens,
+        form,
+        resultado: resposta,
+      });
       const url = urlWhatsApp(mensagem);
       const comprovanteUrl = urlWhatsApp(montarMensagemComprovante(form, resposta));
       setWhatsappUrl(url);
@@ -541,7 +590,9 @@ export function CartDrawer({
       }
     } catch (erroPedido) {
       janelaWhatsApp?.close();
-      setErro(erroPedido instanceof Error ? erroPedido.message : "Não foi possível enviar o pedido.");
+      setErro(
+        erroPedido instanceof Error ? erroPedido.message : "Não foi possível enviar o pedido.",
+      );
     } finally {
       enviandoRef.current = false;
       setEnviando(false);
@@ -579,7 +630,9 @@ export function CartDrawer({
         toast.info(`Status do pagamento: ${PAGAMENTO_STATUS_LABEL[resposta.status]}.`);
       }
     } catch (erroSync) {
-      toast.error(erroSync instanceof Error ? erroSync.message : "Não foi possível verificar o pagamento.");
+      toast.error(
+        erroSync instanceof Error ? erroSync.message : "Não foi possível verificar o pagamento.",
+      );
     } finally {
       setSincronizandoPagamento(false);
     }
@@ -599,7 +652,11 @@ export function CartDrawer({
       setCheckoutOnlineUrl(resposta.checkoutUrl ?? null);
       toast.success("Checkout InfinitePay reiniciado.");
     } catch (erroOnline) {
-      setErroPagamentoOnline(erroOnline instanceof Error ? erroOnline.message : "Não foi possível reiniciar o pagamento.");
+      setErroPagamentoOnline(
+        erroOnline instanceof Error
+          ? erroOnline.message
+          : "Não foi possível reiniciar o pagamento.",
+      );
     } finally {
       setSincronizandoPagamento(false);
     }
@@ -616,7 +673,14 @@ export function CartDrawer({
         : "Sua sacola";
 
   return (
-    <Drawer aberto={aberto} aoFechar={fechar} titulo={titulo} largura="sm:max-w-lg" conteudoRolavel={false} className="theme-cinema">
+    <Drawer
+      aberto={aberto}
+      aoFechar={fechar}
+      titulo={titulo}
+      largura="sm:max-w-lg"
+      conteudoRolavel={false}
+      className="theme-cinema"
+    >
       <div className="flex min-h-0 flex-col sm:h-full">
         {etapa === "sacola" ? (
           <>
@@ -635,9 +699,15 @@ export function CartDrawer({
                     <div key={item.key} className="flex gap-3 rounded-xl border border-border p-3">
                       <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-secondary">
                         {item.imagemUrl ? (
-                          <img src={item.imagemUrl} alt={item.nome} className="h-full w-full object-cover" />
+                          <img
+                            src={item.imagemUrl}
+                            alt={item.nome}
+                            className="h-full w-full object-cover"
+                          />
                         ) : (
-                          <div className="grid h-full w-full place-items-center font-display text-2xl">{item.nome.slice(0, 1)}</div>
+                          <div className="grid h-full w-full place-items-center font-display text-2xl">
+                            {item.nome.slice(0, 1)}
+                          </div>
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
@@ -655,7 +725,9 @@ export function CartDrawer({
                               </p>
                             ) : null}
                             {item.observacao ? (
-                              <p className="mt-0.5 line-clamp-1 text-[11px] italic text-muted-foreground">“{item.observacao}”</p>
+                              <p className="mt-0.5 line-clamp-1 text-[11px] italic text-muted-foreground">
+                                “{item.observacao}”
+                              </p>
                             ) : null}
                           </div>
                           <button
@@ -669,11 +741,21 @@ export function CartDrawer({
                         </div>
                         <div className="mt-2 flex items-center justify-between gap-2">
                           <div className="inline-flex h-8 items-center rounded-full border border-border">
-                            <button type="button" onClick={() => alterar(item.key, item.quantidade - 1)} className="grid h-8 w-8 place-items-center" aria-label="Diminuir">
+                            <button
+                              type="button"
+                              onClick={() => alterar(item.key, item.quantidade - 1)}
+                              className="grid h-8 w-8 place-items-center"
+                              aria-label="Diminuir"
+                            >
                               −
                             </button>
                             <span className="min-w-6 text-center text-xs">{item.quantidade}</span>
-                            <button type="button" onClick={() => alterar(item.key, item.quantidade + 1)} className="grid h-8 w-8 place-items-center" aria-label="Aumentar">
+                            <button
+                              type="button"
+                              onClick={() => alterar(item.key, item.quantidade + 1)}
+                              className="grid h-8 w-8 place-items-center"
+                              aria-label="Aumentar"
+                            >
                               +
                             </button>
                           </div>
@@ -687,11 +769,16 @@ export function CartDrawer({
                     <div className="pt-1">
                       <div className="flex items-end justify-between gap-2">
                         <p className="text-sm font-semibold">Adicione mais</p>
-                        <span className="text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Lanches e bebidas</span>
+                        <span className="text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+                          Lanches e bebidas
+                        </span>
                       </div>
                       <div className="hide-scrollbar -mx-1 mt-2 flex gap-2 overflow-x-auto px-1 pb-1">
                         {sugestoes.map((produto) => (
-                          <div key={produto.id} className="w-36 shrink-0 overflow-hidden rounded-xl border border-border bg-card">
+                          <div
+                            key={produto.id}
+                            className="w-36 shrink-0 overflow-hidden rounded-xl border border-border bg-card"
+                          >
                             <button
                               type="button"
                               onClick={() => {
@@ -704,10 +791,14 @@ export function CartDrawer({
                               <div className="aspect-[4/3] overflow-hidden bg-secondary">
                                 <ImagemProduto url={produto.imagem_url} nome={produto.nome} />
                               </div>
-                              <p className="line-clamp-2 px-2 pt-1.5 text-[11px] font-medium leading-tight">{produto.nome}</p>
+                              <p className="line-clamp-2 px-2 pt-1.5 text-[11px] font-medium leading-tight">
+                                {produto.nome}
+                              </p>
                             </button>
                             <div className="flex items-center justify-between gap-1 px-2 pb-2 pt-1">
-                              <span className="text-xs font-semibold text-primary">{moedaBRL(precoVigente(produto))}</span>
+                              <span className="text-xs font-semibold text-primary">
+                                {moedaBRL(precoVigente(produto))}
+                              </span>
                               <button
                                 type="button"
                                 onClick={() => aoAdicionarSugestao(produto)}
@@ -740,7 +831,14 @@ export function CartDrawer({
                       </Button>
                     </div>
                     {cupomMensagem ? (
-                      <p className={cn("mt-2 text-xs", cupomMensagem.valido ? "text-success" : "text-danger")}>{cupomMensagem.texto}</p>
+                      <p
+                        className={cn(
+                          "mt-2 text-xs",
+                          cupomMensagem.valido ? "text-success" : "text-danger",
+                        )}
+                      >
+                        {cupomMensagem.texto}
+                      </p>
                     ) : null}
                   </div>
 
@@ -761,7 +859,8 @@ export function CartDrawer({
                   ) : null}
                   {!minimoOk ? (
                     <p className="mb-3 text-xs text-danger">
-                      Faltam {moedaBRL(config.pedido_minimo - subtotal)} para o pedido mínimo de {moedaBRL(config.pedido_minimo)}.
+                      Faltam {moedaBRL(config.pedido_minimo - subtotal)} para o pedido mínimo de{" "}
+                      {moedaBRL(config.pedido_minimo)}.
                     </p>
                   ) : null}
                   <div className="flex items-center justify-between text-sm">
@@ -791,12 +890,22 @@ export function CartDrawer({
         {etapa === "dados" ? (
           <div className="flex min-h-0 flex-col sm:flex-1">
             <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5 max-sm:max-h-[58vh] max-sm:flex-none">
-              <button type="button" onClick={() => setEtapa("sacola")} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
+              <button
+                type="button"
+                onClick={() => setEtapa("sacola")}
+                className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+              >
                 <ArrowLeft className="h-3.5 w-3.5" /> Voltar para a sacola
               </button>
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <Input label="Seu nome" obrigatorio value={form.nome} onChange={(e) => set("nome", e.target.value)} autoComplete="name" />
+                <Input
+                  label="Seu nome"
+                  obrigatorio
+                  value={form.nome}
+                  onChange={(e) => set("nome", e.target.value)}
+                  autoComplete="name"
+                />
                 <Input
                   label="Telefone / WhatsApp"
                   obrigatorio
@@ -814,11 +923,17 @@ export function CartDrawer({
                 value={form.email}
                 onChange={(e) => set("email", e.target.value)}
                 autoComplete="email"
-                hint={tipoOnlineAtual ? "Obrigatório para pré-preencher o checkout da InfinitePay." : undefined}
+                hint={
+                  tipoOnlineAtual
+                    ? "Obrigatório para pré-preencher o checkout da InfinitePay."
+                    : undefined
+                }
               />
 
               <div>
-                <p className="mb-2 text-xs font-medium text-muted-foreground">Como você quer receber?</p>
+                <p className="mb-2 text-xs font-medium text-muted-foreground">
+                  Como você quer receber?
+                </p>
                 <div className="grid grid-cols-2 gap-2">
                   {config.aceita_delivery ? (
                     <button
@@ -826,7 +941,9 @@ export function CartDrawer({
                       onClick={() => set("modalidade", "delivery")}
                       className={cn(
                         "flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm transition",
-                        form.modalidade === "delivery" ? "border-primary bg-primary/5" : "border-border",
+                        form.modalidade === "delivery"
+                          ? "border-primary bg-primary/5"
+                          : "border-border",
                       )}
                     >
                       <Truck className="h-4 w-4" /> {MODALIDADE_LABEL.delivery}
@@ -838,7 +955,9 @@ export function CartDrawer({
                       onClick={() => set("modalidade", "retirada")}
                       className={cn(
                         "flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm transition",
-                        form.modalidade === "retirada" ? "border-primary bg-primary/5" : "border-border",
+                        form.modalidade === "retirada"
+                          ? "border-primary bg-primary/5"
+                          : "border-border",
                       )}
                     >
                       <Store className="h-4 w-4" /> {MODALIDADE_LABEL.retirada}
@@ -861,17 +980,48 @@ export function CartDrawer({
                       autoComplete="postal-code"
                       placeholder="00000-000"
                     />
-                    <Input label="Rua / avenida" obrigatorio value={form.endereco} onChange={(e) => set("endereco", e.target.value)} autoComplete="address-line1" />
+                    <Input
+                      label="Rua / avenida"
+                      obrigatorio
+                      value={form.endereco}
+                      onChange={(e) => set("endereco", e.target.value)}
+                      autoComplete="address-line1"
+                    />
                   </div>
                   <div className="grid gap-4 sm:grid-cols-3">
-                    <Input label="Número" obrigatorio value={form.numero} onChange={(e) => set("numero", e.target.value)} />
-                    <Input label="Bairro" obrigatorio value={form.bairro} onChange={(e) => set("bairro", e.target.value)} className="sm:col-span-2" />
+                    <Input
+                      label="Número"
+                      obrigatorio
+                      value={form.numero}
+                      onChange={(e) => set("numero", e.target.value)}
+                    />
+                    <Input
+                      label="Bairro"
+                      obrigatorio
+                      value={form.bairro}
+                      onChange={(e) => set("bairro", e.target.value)}
+                      className="sm:col-span-2"
+                    />
                   </div>
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <Input label="Cidade" obrigatorio value={form.cidade} onChange={(e) => set("cidade", e.target.value)} />
-                    <Input label="Complemento" value={form.complemento} onChange={(e) => set("complemento", e.target.value)} placeholder="Apto, bloco…" />
+                    <Input
+                      label="Cidade"
+                      obrigatorio
+                      value={form.cidade}
+                      onChange={(e) => set("cidade", e.target.value)}
+                    />
+                    <Input
+                      label="Complemento"
+                      value={form.complemento}
+                      onChange={(e) => set("complemento", e.target.value)}
+                      placeholder="Apto, bloco…"
+                    />
                   </div>
-                  <Input label="Ponto de referência" value={form.referencia} onChange={(e) => set("referencia", e.target.value)} />
+                  <Input
+                    label="Ponto de referência"
+                    value={form.referencia}
+                    onChange={(e) => set("referencia", e.target.value)}
+                  />
                   {buscandoCep ? (
                     <p className="flex items-center gap-2 text-xs text-muted-foreground">
                       <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> Buscando CEP…
@@ -885,10 +1035,15 @@ export function CartDrawer({
                 <div className="rounded-xl border border-border bg-secondary/30 p-3.5 text-sm">
                   <p className="font-medium">Retirada no local</p>
                   <p className="mt-1 text-muted-foreground">
-                    {[config.endereco, config.bairro, config.cidade].filter(Boolean).join(", ") || "Endereço informado no cardápio."}
+                    {[config.endereco, config.bairro, config.cidade].filter(Boolean).join(", ") ||
+                      "Endereço informado no cardápio."}
                   </p>
-                  <p className="mt-1 text-xs text-muted-foreground">Tempo estimado: {config.tempo_retirada_min} min.</p>
-                  <p className="mt-2 text-xs font-medium text-gold">Você deverá buscar o pedido no estabelecimento.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Tempo estimado: {config.tempo_retirada_min} min.
+                  </p>
+                  <p className="mt-2 text-xs font-medium text-gold">
+                    Você deverá buscar o pedido no estabelecimento.
+                  </p>
                 </div>
               )}
 
@@ -935,7 +1090,9 @@ export function CartDrawer({
                 placeholder="Ex.: ponto da carne, retirar talheres, campainha com defeito…"
               />
 
-              {erro ? <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{erro}</p> : null}
+              {erro ? (
+                <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{erro}</p>
+              ) : null}
 
               <div className="rounded-xl border border-border bg-secondary/25 p-3.5 text-sm">
                 <p className="flex items-center gap-2 font-medium">
@@ -970,11 +1127,18 @@ export function CartDrawer({
             </div>
 
             <div className="shrink-0 border-t border-border bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-              <Button className="w-full uppercase tracking-[0.12em]" size="lg" carregando={enviando} onClick={finalizar} disabled={!podePedir}>
+              <Button
+                className="w-full uppercase tracking-[0.12em]"
+                size="lg"
+                carregando={enviando}
+                onClick={finalizar}
+                disabled={!podePedir}
+              >
                 {enviando ? "Enviando pedido…" : `Confirmar pedido • ${moedaBRL(total)}`}
               </Button>
               <p className="mt-2 text-center text-[11px] text-muted-foreground">
-                Ao confirmar, o pedido será enviado ao estabelecimento e você poderá acompanhar pelo celular.
+                Ao confirmar, o pedido será enviado ao estabelecimento e você poderá acompanhar pelo
+                celular.
               </p>
             </div>
           </div>
@@ -985,7 +1149,9 @@ export function CartDrawer({
             <div className="grid h-16 w-16 place-items-center rounded-full bg-success/10 text-success">
               <CheckCircle2 className="h-9 w-9" />
             </div>
-            <p className="eyebrow mt-5">{tipoOnlineAtual ? "Pedido aguardando pagamento" : "Pedido recebido"}</p>
+            <p className="eyebrow mt-5">
+              {tipoOnlineAtual ? "Pedido aguardando pagamento" : "Pedido recebido"}
+            </p>
             <h3 className="mt-2 text-3xl">Número {resultado.numero}</h3>
             <p className="mt-2 max-w-sm text-sm text-muted-foreground">
               {tipoOnlineAtual
@@ -1003,7 +1169,10 @@ export function CartDrawer({
                 href={whatsappUrl}
                 target="_blank"
                 rel="noreferrer"
-                className={cn(buttonVariants({ variant: "primary", size: "lg" }), "mt-5 w-full uppercase tracking-[0.12em]")}
+                className={cn(
+                  buttonVariants({ variant: "primary", size: "lg" }),
+                  "mt-5 w-full uppercase tracking-[0.12em]",
+                )}
               >
                 <MessageCircle className="h-4 w-4" /> Enviar pedido pelo WhatsApp
               </a>
@@ -1012,24 +1181,34 @@ export function CartDrawer({
               <div className="mt-4 w-full max-w-md rounded-2xl border border-white/10 bg-black/25 p-4 text-left">
                 <div className="flex items-center justify-between gap-3">
                   <Badge cor={pagamentoStatusCor(pagamentoOnline?.status ?? "erro")}>
-                    {pagamentoOnline ? PAGAMENTO_STATUS_LABEL[pagamentoOnline.status] : "Pagamento online"}
+                    {pagamentoOnline
+                      ? PAGAMENTO_STATUS_LABEL[pagamentoOnline.status]
+                      : "Pagamento online"}
                   </Badge>
-                  <span className="text-sm font-semibold text-white">{moedaBRL(resultado.total)}</span>
+                  <span className="text-sm font-semibold text-white">
+                    {moedaBRL(resultado.total)}
+                  </span>
                 </div>
                 {erroPagamentoOnline ? (
-                  <p className="mt-3 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">{erroPagamentoOnline}</p>
+                  <p className="mt-3 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">
+                    {erroPagamentoOnline}
+                  </p>
                 ) : null}
                 {pagamentoOnline ? (
                   <>
                     <p className="mt-2 text-xs leading-relaxed text-white/55">
                       {PAGAMENTO_STATUS_DESCRICAO[pagamentoOnline.status]}
                     </p>
-                    {pagamentoOnline.status !== "aprovado" && (checkoutOnlineUrl ?? pagamentoOnline.checkout_url) ? (
+                    {pagamentoOnline.status !== "aprovado" &&
+                    (checkoutOnlineUrl ?? pagamentoOnline.checkout_url) ? (
                       <a
                         href={checkoutOnlineUrl ?? pagamentoOnline.checkout_url ?? "#"}
                         target="_blank"
                         rel="noreferrer"
-                        className={cn(buttonVariants({ variant: "primary", size: "lg" }), "mt-3 w-full uppercase tracking-[0.12em]")}
+                        className={cn(
+                          buttonVariants({ variant: "primary", size: "lg" }),
+                          "mt-3 w-full uppercase tracking-[0.12em]",
+                        )}
                       >
                         <ExternalLink className="h-4 w-4" /> Abrir checkout InfinitePay
                       </a>
@@ -1046,7 +1225,8 @@ export function CartDrawer({
                     ) : null}
                     {pagamentoOnline.status === "aprovado" ? (
                       <p className="mt-3 flex items-center gap-2 rounded-lg bg-success/10 px-3 py-2 text-xs text-success">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Pagamento confirmado pela InfinitePay.
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Pagamento confirmado pela
+                        InfinitePay.
                       </p>
                     ) : (
                       <div className="mt-3 flex flex-wrap gap-2">
@@ -1059,7 +1239,8 @@ export function CartDrawer({
                         >
                           <RefreshCw className="h-3.5 w-3.5" /> Verificar pagamento
                         </Button>
-                        {pagamentoOnline.status !== "pendente" && pagamentoOnline.status !== "em_processamento" ? (
+                        {pagamentoOnline.status !== "pendente" &&
+                        pagamentoOnline.status !== "em_processamento" ? (
                           <Button
                             type="button"
                             variant="ghost"
@@ -1094,8 +1275,8 @@ export function CartDrawer({
                 <div className="mt-4 w-full max-w-md rounded-xl border border-gold/30 bg-gold/10 px-4 py-3 text-left text-xs text-white/65">
                   <p className="font-semibold text-gold">PIX: falta enviar o comprovante.</p>
                   <p className="mt-1">
-                    Faça o PIX com a chave abaixo e envie o comprovante para a loja pelo WhatsApp.
-                    O pedido está registrado e o pagamento será confirmado pelo estabelecimento.
+                    Faça o PIX com a chave abaixo e envie o comprovante para a loja pelo WhatsApp. O
+                    pedido está registrado e o pagamento será confirmado pelo estabelecimento.
                   </p>
                 </div>
                 <PixBox
@@ -1124,7 +1305,11 @@ export function CartDrawer({
                 Acompanhar pedido
               </Button>
             </Link>
-            <button type="button" onClick={fechar} className="mt-3 text-sm text-muted-foreground underline underline-offset-4">
+            <button
+              type="button"
+              onClick={fechar}
+              className="mt-3 text-sm text-muted-foreground underline underline-offset-4"
+            >
               Continuar no cardápio
             </button>
           </div>
@@ -1172,10 +1357,13 @@ function PixBox({
           <QrCode className="h-5 w-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gold">Pagamento via PIX</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gold">
+            Pagamento via PIX
+          </p>
           <p className="mt-1 text-sm font-medium text-white">{PIX_RECEBEDOR.nome}</p>
           <p className="mt-0.5 text-[11px] text-white/50">
-            Chave {PIX_RECEBEDOR.tipo}: <span className="font-semibold text-white">{PIX_RECEBEDOR.chave}</span>
+            Chave {PIX_RECEBEDOR.tipo}:{" "}
+            <span className="font-semibold text-white">{PIX_RECEBEDOR.chave}</span>
           </p>
         </div>
         <span className="shrink-0 text-sm font-semibold text-primary">{moedaBRL(total)}</span>
@@ -1195,16 +1383,27 @@ function PixBox({
             href={comprovanteUrl}
             target="_blank"
             rel="noreferrer"
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "border-white/10 text-white/70 hover:bg-white/10")}
+            className={cn(
+              buttonVariants({ variant: "outline", size: "sm" }),
+              "border-white/10 text-white/70 hover:bg-white/10",
+            )}
           >
             <MessageCircle className="h-3.5 w-3.5" /> Enviar comprovante
           </a>
         ) : null}
       </div>
       <div className="mt-3 space-y-1 text-[11px] leading-relaxed text-white/55">
-        <p><span className="font-semibold text-gold">1.</span> Faça o PIX usando a chave acima.</p>
-        <p><span className="font-semibold text-gold">2.</span> {numero ? "Pedido confirmado." : "Confirme o pedido."}</p>
-        <p><span className="font-semibold text-gold">3.</span> Envie o comprovante para a loja pelo WhatsApp.</p>
+        <p>
+          <span className="font-semibold text-gold">1.</span> Faça o PIX usando a chave acima.
+        </p>
+        <p>
+          <span className="font-semibold text-gold">2.</span>{" "}
+          {numero ? "Pedido confirmado." : "Confirme o pedido."}
+        </p>
+        <p>
+          <span className="font-semibold text-gold">3.</span> Envie o comprovante para a loja pelo
+          WhatsApp.
+        </p>
       </div>
       <p className="mt-2 text-[11px] leading-relaxed text-white/40">
         O pagamento permanece pendente até a loja confirmar o comprovante.
@@ -1215,6 +1414,7 @@ function PixBox({
 }
 
 function totalItem(item: ItemCarrinho): number {
-  return (item.precoBase + item.adicionais.reduce((soma, a) => soma + a.preco, 0)) * item.quantidade;
+  return (
+    (item.precoBase + item.adicionais.reduce((soma, a) => soma + a.preco, 0)) * item.quantidade
+  );
 }
-
